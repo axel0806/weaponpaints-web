@@ -10,7 +10,9 @@ Changes from upstream:
 - CSRF protection on forms; the database and Steam settings come from environment variables.
 - PHP 8.3 Apache `Dockerfile`.
 
-The code stays under the upstream project's license; see the upstream repository.
+## License
+
+GPL-3.0, the same as upstream (see [LICENSE](LICENSE)). This is a modified version of the upstream website, so it has to stay under GPL-3.0.
 
 ```bash
 docker build -t weaponpaints-web .
