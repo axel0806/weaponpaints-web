@@ -8,7 +8,7 @@ Changes from upstream:
 - Wear, seed and sticker editing for knives, gloves and weapons.
 - StatTrak toggle per weapon.
 - CSRF protection on forms; the database and Steam settings come from environment variables.
-- PHP 8.3 Apache `Dockerfile`.
+- PHP 8.3 Apache `Dockerfile` with 30-day Steam sessions stored in a Compose volume.
 
 ## License
 

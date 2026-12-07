@@ -3,4 +3,6 @@
 FROM php:8.3-apache
 RUN docker-php-ext-install pdo_mysql \
     && printf 'expose_php=Off\nsession.upload_progress.enabled=Off\n' > /usr/local/etc/php/conf.d/security.ini
+RUN install -d -m 0700 -o www-data -g www-data /var/lib/weaponpaints/sessions
+COPY sessions.ini /usr/local/etc/php/conf.d/sessions.ini
 COPY --chown=www-data:www-data site/ /var/www/html/
