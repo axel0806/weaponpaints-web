@@ -95,13 +95,17 @@ if (isset($_SESSION['steamid'])) {
 
 	// The defindex of the knife that is equipped (0 = default knife, which has no skin to adjust).
 	$equippedKnifeDefindex = 0;
-	if (!empty($selectedKnife)) {
-		foreach ($knifes as $knifeDefindex => $knife) {
-			if ($knifeDefindex !== 0 && $selectedKnife[0]['knife'] == $knife['weapon_name']) {
-				$equippedKnifeDefindex = (int) $knifeDefindex;
-				break;
-			}
+	$equippedKnifeName = $selectedKnife[0]['knife'] ?? $knifes[0]['weapon_name'];
+	foreach ($knifes as $knifeDefindex => $knife) {
+		if ($equippedKnifeName === $knife['weapon_name']) {
+			$equippedKnifeDefindex = $knifeDefindex;
+			break;
 		}
+	}
+	$knifePreview = $knifes[$equippedKnifeDefindex];
+	$knifePaint = $selectedSkins[$equippedKnifeDefindex]['weapon_paint_id'] ?? 0;
+	if ($equippedKnifeDefindex !== 0 && $knifePaint) {
+		$knifePreview = $skins[$equippedKnifeDefindex][$knifePaint] ?? $knifePreview;
 	}
 	$gloveDefindex = (int) explode('|', $selectedGlove)[0];
 
@@ -178,46 +182,27 @@ if (isset($_SESSION['steamid'])) {
 		echo "<div class='card-group mt-2' id='skin-grid'>";
 	?>
 
-		<div class="col-sm-2">
+		<div class="col-sm-2" id="knife-picker">
 			<div class="card text-center mb-3 border border-primary">
 				<div class="card-body">
-					<?php
-					$actualKnife = $knifes[0];
-					if ($selectedKnife != null)
-					{
-						foreach ($knifes as $knife) {
-							if ($selectedKnife[0]['knife'] == $knife['weapon_name']) {
-								$actualKnife = $knife;
-								break;
-							}
-						}
-					}
-
-					echo "<div class='card-header'>";
-					echo "<h6 class='card-title item-name'>Knife type</h6>";
-					echo "<h5 class='card-title item-name'>{$actualKnife["paint_name"]}</h5>";
-					echo "</div>";
-					echo "<img src='{$actualKnife["image_url"]}' class='skin-image'>";
-					?>
+					<div class="card-header">
+						<h6 class="card-title item-name">Knife</h6>
+						<h5 class="card-title item-name"><?php echo htmlspecialchars($knifePreview['paint_name']) ?></h5>
+					</div>
+					<img src="<?php echo htmlspecialchars($knifePreview['image_url']) ?>" class="skin-image" alt="">
 				</div>
 				<div class="card-footer">
 					<form action="" method="POST">
-						<select name="forma" class="form-control select" onchange="this.form.submit()" class="SelectWeapon">
-							<option disabled>Select knife</option>
-							<?php
-							foreach ($knifes as $knifeKey => $knife) {
-								if ($selectedKnife[0]['knife'] == $knife['weapon_name'])
-									echo "<option selected value=\"knife-{$knifeKey}\">{$knife['paint_name']}</option>";
-								else
-									echo "<option value=\"knife-{$knifeKey}\">{$knife['paint_name']}</option>";
-							}
-							?>
+						<select name="forma" class="form-control select" aria-label="Knife type" onchange="this.form.submit()">
+							<?php foreach ($knifes as $knifeKey => $knife) : ?>
+								<option value="knife-<?php echo $knifeKey ?>"<?php if ($equippedKnifeDefindex === $knifeKey) echo ' selected'; ?>><?php echo htmlspecialchars($knife['paint_name']) ?></option>
+							<?php endforeach; ?>
 					</select>
 				</form>
 				<?php if ($equippedKnifeDefindex && isset($selectedSkins[$equippedKnifeDefindex])) : ?>
 					<button type="button" class="btn btn-primary mt-2 item-settings-open" data-toggle="modal" data-target="#itemSettingsModal"
 						data-defindex="<?php echo $equippedKnifeDefindex ?>"
-						data-title="<?php echo htmlspecialchars($actualKnife['paint_name']) ?> settings"
+						data-title="<?php echo htmlspecialchars($knifePreview['paint_name']) ?> settings"
 						data-wear="<?php echo (float) $selectedSkins[$equippedKnifeDefindex]['weapon_wear'] ?>"
 						data-seed="<?php echo (int) $selectedSkins[$equippedKnifeDefindex]['weapon_seed'] ?>">Settings</button>
 				<?php else : ?>
