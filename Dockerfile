@@ -6,3 +6,8 @@ RUN docker-php-ext-install pdo_mysql \
 RUN install -d -m 0700 -o www-data -g www-data /var/lib/weaponpaints/sessions
 COPY sessions.ini /usr/local/etc/php/conf.d/sessions.ini
 COPY --chown=www-data:www-data site/ /var/www/html/
+
+RUN find /var/www/html -type f -name '*.php' -exec php -l {} +
+
+ARG WEAPONPAINTS_SOURCE
+LABEL io.github.axel0806.weaponpaints.source=${WEAPONPAINTS_SOURCE}
