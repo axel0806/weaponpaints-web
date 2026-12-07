@@ -11,6 +11,7 @@ The repository also includes a basic PHP web interface for selecting weapon skin
 The CS2 server deploys the PHP skin picker from [site/](site/). To publish a change remotely, edit files in `site/` and push or merge to `main`. The host checks GitHub every five minutes and rebuilds the website when its source or Docker build inputs change.
 
 - Separate T and CT loadouts (`?team=t` / `?team=ct`).
+- Agent selection for each side. Use `!agents` to switch in game or `!wp` to apply a choice saved on the website.
 - Wear, seed and sticker editing for knives, gloves and weapons.
 - StatTrak toggle per weapon.
 - CSRF protection on forms and environment variables for database and Steam settings.

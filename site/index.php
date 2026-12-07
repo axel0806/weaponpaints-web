@@ -17,6 +17,33 @@ if (isset($_SESSION['steamid'])) {
 	$teamLabel = $teamSlug === 'ct' ? 'CT side' : 'T side';
 	$teamUrl = $_SERVER['PHP_SELF'] . '?team=' . $teamSlug;
 
+	$agentColumn = $team === 3 ? 'agent_ct' : 'agent_t';
+	$agentCatalog = json_decode(file_get_contents(__DIR__ . '/data/agents_en.json'), true) ?: [];
+	$agents = array_column(array_filter($agentCatalog, static fn ($agent) => $agent['team'] === $team), null, 'model');
+	$agentError = null;
+	if (array_key_exists('agent', $_POST)) {
+		$token = $_POST['csrf'] ?? null;
+		$model = $_POST['agent'];
+		if (!is_string($token) || !csrf_valid($token)) {
+			http_response_code(403);
+			$agentError = 'This form expired. Reload the page and try again.';
+		} elseif (!is_string($model) || !isset($agents[$model])) {
+			http_response_code(400);
+			$agentError = 'Choose an agent for this team.';
+		} else {
+			$db->query(
+				"INSERT INTO `wp_player_agents` (`steamid`, `{$agentColumn}`) VALUES (:steamid, :model)
+				 ON DUPLICATE KEY UPDATE `{$agentColumn}` = VALUES(`{$agentColumn}`)",
+				['steamid' => $steamid, 'model' => $model === 'null' ? null : $model]
+			);
+			header("Location: {$teamUrl}#agent-picker", true, 303);
+			exit;
+		}
+	}
+	$agentRow = $db->select("SELECT `{$agentColumn}` FROM `wp_player_agents` WHERE `steamid` = :steamid", ['steamid' => $steamid]);
+	$selectedAgentModel = ($agentRow[0][$agentColumn] ?? null) ?: 'null';
+	$selectedAgent = $agents[$selectedAgentModel] ?? null;
+
 	$weapons = UtilsClass::getWeaponsFromArray();
 	$skins = UtilsClass::skinsFromJson();
     $querySelected = $db->select("
@@ -79,7 +106,7 @@ if (isset($_SESSION['steamid'])) {
 	$gloveDefindex = (int) explode('|', $selectedGlove)[0];
 
 	// Wear and pattern index for the equipped gloves or knife. Written to this side's row.
-	if (isset($_POST['item_settings'])) {
+	if ($agentError === null && isset($_POST['item_settings'])) {
 		$target = filter_var($_POST['item_defindex'] ?? null, FILTER_VALIDATE_INT);
 		$wear = filter_var($_POST['wear'] ?? null, FILTER_VALIDATE_FLOAT);
 		$seed = filter_var($_POST['seed'] ?? null, FILTER_VALIDATE_INT);
@@ -91,7 +118,7 @@ if (isset($_SESSION['steamid'])) {
 		exit;
 	}
 
-	if (isset($_POST['gloves'])) {
+	if ($agentError === null && isset($_POST['gloves'])) {
 		if (csrf_valid($_POST['csrf'] ?? null)) {
 			UtilsClass::saveGloves($db, $steamid, (string) $_POST['gloves'], $team);
 		}
@@ -99,7 +126,7 @@ if (isset($_SESSION['steamid'])) {
 		exit;
 	}
 
-	if (isset($_POST['forma'])) {
+	if ($agentError === null && isset($_POST['forma'])) {
 		$ex = explode("-", $_POST['forma']);
 
 		if ($ex[0] == "knife") {
@@ -234,6 +261,37 @@ if (isset($_SESSION['steamid'])) {
 			</div>
 		</div>
 	</div>
+		<div class="col-sm-2" id="agent-picker">
+			<div class="card text-center mb-3">
+				<div class="card-body">
+					<div class="card-header">
+						<h6 class="card-title item-name">Agent</h6>
+						<h5 class="card-title item-name"><?php echo htmlspecialchars($selectedAgent['agent_name'] ?? 'Agent selected in game') ?></h5>
+					</div>
+					<?php if (!empty($selectedAgent['image'])) : ?>
+						<img src="<?php echo htmlspecialchars($selectedAgent['image']) ?>" class="skin-image" alt="">
+					<?php endif; ?>
+				</div>
+				<div class="card-footer">
+					<form method="POST" action="<?php echo htmlspecialchars($teamUrl) ?>#agent-picker">
+						<input type="hidden" name="csrf" value="<?php echo csrf_token() ?>">
+						<select name="agent" class="form-control select" aria-label="<?php echo htmlspecialchars($teamLabel) ?> agent" required>
+							<?php if ($selectedAgent === null) : ?>
+								<option value="" disabled selected>Choose an agent</option>
+								<?php endif; ?>
+							<?php foreach ($agents as $model => $agent) : ?>
+								<option value="<?php echo htmlspecialchars($model) ?>" <?php echo $model === $selectedAgentModel ? 'selected' : '' ?>><?php echo htmlspecialchars($agent['agent_name']) ?></option>
+							<?php endforeach; ?>
+						</select>
+						<button type="submit" class="btn btn-primary">Save agent</button>
+					</form>
+					<?php if ($agentError !== null) : ?>
+						<p class="mb-0 text-danger" role="alert"><?php echo htmlspecialchars($agentError) ?></p>
+					<?php endif; ?>
+					<p class="mb-0 small text-body-secondary">Type <code>!wp</code> in game to refresh.</p>
+				</div>
+			</div>
+		</div>
 	<?php
 	foreach ($weapons as $defindex => $default) { ?>
 			<div class="col-sm-2">

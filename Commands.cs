@@ -18,16 +18,6 @@ public partial class WeaponPaints
 
 		if (player == null || !player.IsValid || player.UserId == null || player.IsBot) return;
 
-		PlayerInfo? playerInfo = new PlayerInfo
-		{
-			UserId = player.UserId,
-			Slot = player.Slot,
-			Index = (int)player.Index,
-			SteamId = player?.SteamID.ToString(),
-			Name = player?.PlayerName,
-			IpAddress = player?.IpAddress?.Split(":")[0]
-		};
-
 		try
 		{
 			if (player != null && !CommandsCooldown.TryGetValue(player.Slot, out var cooldownEndTime) ||
@@ -35,21 +25,7 @@ public partial class WeaponPaints
 			{
 				CommandsCooldown[player.Slot] = DateTime.UtcNow.AddSeconds(Config.CmdRefreshCooldownSeconds);
 
-				if (WeaponSync != null)
-				{
-					_ = Task.Run(async () => await WeaponSync.GetPlayerData(playerInfo));
-
-					GivePlayerGloves(player);
-					RefreshWeapons(player);
-					GivePlayerAgent(player);
-					GivePlayerMusicKit(player);
-					AddTimer(0.15f, () => GivePlayerPin(player));
-				}
-
-				if (!string.IsNullOrEmpty(Localizer["wp_command_refresh_done"]))
-				{
-					player.Print(Localizer["wp_command_refresh_done"]);
-				}
+				RefreshPlayerLoadout(player);
 				return;
 			}
 			if (!string.IsNullOrEmpty(Localizer["wp_command_cooldown"]))
@@ -58,6 +34,57 @@ public partial class WeaponPaints
 			}
 		}
 		catch (Exception) { }
+	}
+
+	private void RefreshPlayerLoadout(CCSPlayerController player)
+	{
+		if (WeaponSync is not { } weaponSync) return;
+		var info = new PlayerInfo { UserId = player.UserId, Slot = player.Slot, SteamId = player.SteamID.ToString() };
+		_ = Task.Run(async () =>
+		{
+			await weaponSync.GetPlayerData(info);
+			Server.NextFrame(() =>
+			{
+				var current = Utilities.GetPlayerFromSlot(info.Slot);
+				if (current is not { IsValid: true } || current.UserId != info.UserId || current.SteamID.ToString() != info.SteamId) return;
+
+				RefreshWeapons(current);
+				ApplyAgentAndGloves(current);
+				GivePlayerMusicKit(current);
+				AddTimer(0.15f, () =>
+				{
+					if (current.IsValid && current.UserId == info.UserId) GivePlayerPin(current);
+				}, TimerFlags.STOP_ON_MAPCHANGE);
+				if (!string.IsNullOrEmpty(Localizer["wp_command_refresh_done"]))
+					current.Print(Localizer["wp_command_refresh_done"]);
+			});
+		});
+	}
+
+	private void ApplyAgentAndGloves(CCSPlayerController player)
+	{
+		if (!player.PawnIsAlive) return;
+		if (!Config.Additional.AgentEnabled)
+		{
+			if (Config.Additional.GloveEnabled) GivePlayerGloves(player);
+			return;
+		}
+
+		var userId = player.UserId;
+		void ApplyAgent()
+		{
+			if (Utility.IsPlayerValid(player) && player.UserId == userId && player.PawnIsAlive) GivePlayerAgent(player);
+		}
+
+		ApplyAgent();
+		AddTimer(0.1f, ApplyAgent, TimerFlags.STOP_ON_MAPCHANGE);
+		AddTimer(0.25f, ApplyAgent, TimerFlags.STOP_ON_MAPCHANGE);
+		// Setting the agent model resets its hand bodygroup. Reapply custom gloves after the model settles.
+		if (Config.Additional.GloveEnabled)
+			AddTimer(0.4f, () =>
+			{
+				if (Utility.IsPlayerValid(player) && player.UserId == userId && player.PawnIsAlive) GivePlayerGloves(player);
+			}, TimerFlags.STOP_ON_MAPCHANGE);
 	}
 
 	private void OnCommandWS(CCSPlayerController? player, CommandInfo command)
@@ -208,33 +235,7 @@ public partial class WeaponPaints
 		{
 			try
 			{
-				PlayerInfo? playerInfo = new PlayerInfo
-				{
-					UserId = targetPlayer.UserId,
-					Slot = targetPlayer.Slot,
-					Index = (int)targetPlayer.Index,
-					SteamId = targetPlayer.SteamID.ToString(),
-					Name = targetPlayer.PlayerName,
-					IpAddress = targetPlayer.IpAddress?.Split(":")[0]
-				};
-
-				if (WeaponSync != null)
-				{
-					_ = Task.Run(async () => await WeaponSync.GetPlayerData(playerInfo));
-				}
-
-				GivePlayerGloves(targetPlayer);
-				RefreshWeapons(targetPlayer);
-				GivePlayerAgent(targetPlayer);
-				GivePlayerMusicKit(targetPlayer);
-				AddTimer(0.15f, () => GivePlayerPin(targetPlayer));
-
-				if (!string.IsNullOrEmpty(Localizer["wp_command_refresh_done"]))
-				{
-					targetPlayer.Print(Localizer["wp_command_refresh_done"]);
-				}
-
-				Console.WriteLine($"[WeaponPaints] Skins refreshed for {targetPlayer.PlayerName}");
+				RefreshPlayerLoadout(targetPlayer);
 			}
 			catch (Exception ex)
 			{
@@ -242,7 +243,7 @@ public partial class WeaponPaints
 			}
 		}
 
-		Console.WriteLine("[WeaponPaints] Refresh process completed.");
+		Console.WriteLine("[WeaponPaints] Refresh requests queued.");
 	}
 
 
@@ -687,42 +688,15 @@ public partial class WeaponPaints
 					player.Print(Localizer["wp_agent_menu_select", selectedPaintName]);
 				}
 
-				if (player.TeamNum == 3)
-				{
-					GPlayersAgent.AddOrUpdate(player.Slot,
-						key => (selectedAgent["model"]!.ToString().Equals("null") ? null : selectedAgent["model"]!.ToString(), null),
-						(key, oldValue) => (selectedAgent["model"]!.ToString().Equals("null") ? null : selectedAgent["model"]!.ToString(), oldValue.T));
-				}
-				else
-				{
-					GPlayersAgent.AddOrUpdate(player.Slot,
-						key => (null, selectedAgent["model"]!.ToString().Equals("null") ? null : selectedAgent["model"]!.ToString()),
-						(key, oldValue) => (oldValue.CT, selectedAgent["model"]!.ToString().Equals("null") ? null : selectedAgent["model"]!.ToString())
-					);
-				}
+				var team = player.TeamNum;
+				var model = selectedAgent["model"]?.ToString();
+				if (model == "null") model = null;
+				GPlayersAgent.TryGetValue(player.Slot, out var saved);
+				GPlayersAgent[player.Slot] = team == 3 ? (model, saved.T) : (saved.CT, model);
 
-				// Apply right away instead of on the next respawn. GivePlayerAgent handles both a custom
-				// agent and "Agent | Default" (puts the original model back). The repeats cover the
-				// menu close / weapon refresh that can land in the same frames.
-				if (player.PawnIsAlive)
-				{
-					GivePlayerAgent(player);
-					AddTimer(0.1f, () => { if (Utility.IsPlayerValid(player) && player.PawnIsAlive) GivePlayerAgent(player); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
-					AddTimer(0.25f, () => { if (Utility.IsPlayerValid(player) && player.PawnIsAlive) GivePlayerAgent(player); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
-
-					// SetModel resets the bodygroups of the pawn, so the built-in hands come back and
-					// cover the plugin glove. Apply the gloves again once the last model change is done.
-					if (Config.Additional.GloveEnabled)
-						AddTimer(0.4f, () => { if (Utility.IsPlayerValid(player) && player.PawnIsAlive) GivePlayerGloves(player); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
-				}
-
-				if (WeaponSync != null)
-				{
-					_ = Task.Run(async () =>
-					{
-						await WeaponSync.SyncAgentToDatabase(playerInfo);
-					});
-				}
+				ApplyAgentAndGloves(player);
+				if (WeaponSync is { } weaponSync)
+					_ = Task.Run(() => weaponSync.SyncAgentToDatabase(playerInfo, team, model));
 			};
 		};
 

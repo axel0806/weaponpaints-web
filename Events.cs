@@ -18,7 +18,7 @@ namespace WeaponPaints
 			CCSPlayerController? player = @event.Userid;
 
 			if (player is null || !player.IsValid || player.IsBot ||
-				WeaponSync == null || Database == null) return HookResult.Continue;
+				WeaponSync is not { } weaponSync || Database == null) return HookResult.Continue;
 
 			var playerInfo = new PlayerInfo
 			{
@@ -32,29 +32,17 @@ namespace WeaponPaints
 
 			try
 			{
-				_ = Task.Run(async () => await WeaponSync.GetPlayerData(playerInfo));
-				/*
-				if (Config.Additional.SkinEnabled)
+				_ = Task.Run(async () =>
 				{
-					_ = Task.Run(async () => await weaponSync.GetWeaponPaintsFromDatabase(playerInfo));
-				}
-				if (Config.Additional.KnifeEnabled)
-				{
-					_ = Task.Run(async () => await weaponSync.GetKnifeFromDatabase(playerInfo));
-				}
-				if (Config.Additional.GloveEnabled)
-				{
-					_ = Task.Run(async () => await weaponSync.GetGloveFromDatabase(playerInfo));
-				}
-				if (Config.Additional.AgentEnabled)
-				{
-					_ = Task.Run(async () => await weaponSync.GetAgentFromDatabase(playerInfo));
-				}
-				if (Config.Additional.MusicEnabled)
-				{
-					_ = Task.Run(async () => await weaponSync.GetMusicFromDatabase(playerInfo));
-				}
-				*/
+					await weaponSync.GetPlayerData(playerInfo);
+					if (!Config.Additional.AgentEnabled) return;
+					Server.NextFrame(() =>
+					{
+						var current = Utilities.GetPlayerFromSlot(playerInfo.Slot);
+						if (current is { IsValid: true } && current.UserId == playerInfo.UserId && current.SteamID.ToString() == playerInfo.SteamId)
+							ApplyAgentAndGloves(current);
+					});
+				});
 			}
 			catch
 			{
@@ -133,7 +121,7 @@ namespace WeaponPaints
 		{
 			CCSPlayerController? player = @event.Userid;
 
-			if (player is null || !player.IsValid || Config.Additional is { KnifeEnabled: false, GloveEnabled: false })
+			if (player is null || !player.IsValid || Config.Additional is { KnifeEnabled: false, GloveEnabled: false, AgentEnabled: false })
 				return HookResult.Continue;
 
 			CCSPlayerPawn? pawn = player.PlayerPawn.Value;

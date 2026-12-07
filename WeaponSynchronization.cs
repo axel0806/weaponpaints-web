@@ -1,6 +1,7 @@
 ﻿using Dapper;
 using MySqlConnector;
 using System.Collections.Concurrent;
+using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Modules.Utils;
 using System.Globalization;
 
@@ -28,7 +29,7 @@ internal class WeaponSynchronization
 			if (_config.Additional.GloveEnabled)
 				GetGloveFromDatabase(player, connection);
 			if (_config.Additional.AgentEnabled)
-				GetAgentFromDatabase(player, connection);
+				await GetAgentFromDatabase(player, connection);
 			if (_config.Additional.MusicEnabled)
 				GetMusicFromDatabase(player, connection);
 			if (_config.Additional.SkinEnabled)
@@ -132,7 +133,7 @@ internal class WeaponSynchronization
 		}
 	}
 
-	private void GetAgentFromDatabase(PlayerInfo? player, MySqlConnection connection)
+	private async Task GetAgentFromDatabase(PlayerInfo? player, MySqlConnection connection)
 	{
 		try
 		{
@@ -140,19 +141,13 @@ internal class WeaponSynchronization
 				return;
 
 			const string query = "SELECT `agent_ct`, `agent_t` FROM `wp_player_agents` WHERE `steamid` = @steamid";
-			var agentData = connection.QueryFirstOrDefault<(string, string)>(query, new { steamid = player.SteamId });
-
-			if (agentData == default) return;
-			var agentCT = agentData.Item1;
-			var agentT = agentData.Item2;
-
-			if (!string.IsNullOrEmpty(agentCT) || !string.IsNullOrEmpty(agentT))
+			var agents = await connection.QueryFirstOrDefaultAsync<(string? CT, string? T)>(query, new { steamid = player.SteamId });
+			await Server.NextFrameAsync(() =>
 			{
-				WeaponPaints.GPlayersAgent[player.Slot] = (
-					agentCT,
-					agentT
-				);
-			}
+				var current = Utilities.GetPlayerFromSlot(player.Slot);
+				if (current is { IsValid: true } && current.UserId == player.UserId && current.SteamID.ToString() == player.SteamId)
+					WeaponPaints.GPlayersAgent[player.Slot] = agents;
+			});
 		}
 		catch (Exception ex)
 		{
@@ -441,22 +436,20 @@ internal class WeaponSynchronization
 		}
 	}
 
-	internal async Task SyncAgentToDatabase(PlayerInfo player)
+	internal async Task SyncAgentToDatabase(PlayerInfo player, int team, string? model)
 	{
 		if (!_config.Additional.AgentEnabled || string.IsNullOrEmpty(player.SteamId)) return;
 
-		const string query = """
-		                     					INSERT INTO `wp_player_agents` (`steamid`, `agent_ct`, `agent_t`)
-		                     					VALUES(@steamid, @agent_ct, @agent_t)
-		                     					ON DUPLICATE KEY UPDATE
-		                     						`agent_ct` = @agent_ct,
-		                     						`agent_t` = @agent_t
-		                     """;
+		var column = team == 3 ? "agent_ct" : "agent_t";
+		var query = $"""
+			INSERT INTO `wp_player_agents` (`steamid`, `{column}`) VALUES(@steamid, @model)
+			ON DUPLICATE KEY UPDATE `{column}` = @model
+			""";
 		try
 		{
 			await using var connection = await _database.GetConnectionAsync();
 
-			await connection.ExecuteAsync(query, new { steamid = player.SteamId, agent_ct = WeaponPaints.GPlayersAgent[player.Slot].CT, agent_t = WeaponPaints.GPlayersAgent[player.Slot].T });
+			await connection.ExecuteAsync(query, new { steamid = player.SteamId, model });
 		}
 		catch (Exception e)
 		{
