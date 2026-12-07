@@ -408,3 +408,60 @@ h6.card-title {
 }
 .side-tab:hover { border-color: var(--accent); color: var(--ink); }
 .side-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.agent-dialog {
+  width: min(52rem, calc(100% - 1.5rem));
+  max-height: 85dvh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.agent-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.agent-dialog-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.agent-dialog-header h2 { margin: 0; font-size: 1.1rem; }
+.agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+  gap: 0.6rem;
+  padding: 0.75rem;
+}
+.agent-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: center;
+  cursor: pointer;
+}
+.agent-choice:hover, .agent-choice[aria-current="true"] { border-color: var(--accent); }
+.agent-portrait {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 4px;
+  background: var(--sunken);
+}
+.agent-default { display: grid; place-items: center; color: var(--muted); font-size: 1.6rem; }
+.agent-name { font-size: 0.82rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.agent-equipped { color: var(--accent); font-size: 0.72rem; }

@@ -153,6 +153,7 @@ if (isset($_SESSION['steamid'])) {
 
 <head>
 	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
 	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
 	<script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
@@ -273,18 +274,7 @@ if (isset($_SESSION['steamid'])) {
 					<?php endif; ?>
 				</div>
 				<div class="card-footer">
-					<form method="POST" action="<?php echo htmlspecialchars($teamUrl) ?>#agent-picker">
-						<input type="hidden" name="csrf" value="<?php echo csrf_token() ?>">
-						<select name="agent" class="form-control select" aria-label="<?php echo htmlspecialchars($teamLabel) ?> agent" required>
-							<?php if ($selectedAgent === null) : ?>
-								<option value="" disabled selected>Choose an agent</option>
-								<?php endif; ?>
-							<?php foreach ($agents as $model => $agent) : ?>
-								<option value="<?php echo htmlspecialchars($model) ?>" <?php echo $model === $selectedAgentModel ? 'selected' : '' ?>><?php echo htmlspecialchars($agent['agent_name']) ?></option>
-							<?php endforeach; ?>
-						</select>
-						<button type="submit" class="btn btn-primary">Save agent</button>
-					</form>
+				<button type="button" class="btn btn-primary" id="agent-open" aria-haspopup="dialog">Choose agent</button>
 					<?php if ($agentError !== null) : ?>
 						<p class="mb-0 text-danger" role="alert"><?php echo htmlspecialchars($agentError) ?></p>
 					<?php endif; ?>
@@ -452,6 +442,34 @@ if (isset($_SESSION['steamid'])) {
 		</footer>
 	</div>
 <?php if (isset($_SESSION['steamid'])) : ?>
+<dialog class="agent-dialog" id="agent-dialog" aria-labelledby="agent-title">
+	<header class="agent-dialog-header">
+		<h2 id="agent-title"><?php echo htmlspecialchars($teamLabel) ?> agents</h2>
+		<form method="dialog"><button type="submit" class="btn btn-secondary" autofocus>Close</button></form>
+	</header>
+	<form class="agent-grid" method="POST" action="<?php echo htmlspecialchars($teamUrl) ?>#agent-picker">
+		<input type="hidden" name="csrf" value="<?php echo csrf_token() ?>">
+		<?php foreach ($agents as $model => $agent) : ?>
+			<button type="submit" class="agent-choice" name="agent" value="<?php echo htmlspecialchars($model) ?>"<?php if ($model === $selectedAgentModel) echo ' aria-current="true"'; ?>>
+				<?php if ($agent['image'] !== '') : ?>
+					<img class="agent-portrait" src="<?php echo htmlspecialchars($agent['image']) ?>" alt="" width="512" height="384" loading="lazy" decoding="async">
+				<?php else : ?>
+					<span class="agent-portrait agent-default" aria-hidden="true">↺</span>
+				<?php endif; ?>
+				<span class="agent-name"><?php echo htmlspecialchars($agent['agent_name']) ?></span>
+				<?php if ($model === $selectedAgentModel) : ?>
+					<span class="agent-equipped">Equipped</span>
+				<?php endif; ?>
+			</button>
+		<?php endforeach; ?>
+	</form>
+</dialog>
+<script>
+	const agentOpen = document.getElementById('agent-open');
+	const agentDialog = document.getElementById('agent-dialog');
+	agentOpen.addEventListener('click', () => agentDialog.showModal());
+	agentDialog.addEventListener('close', () => agentOpen.focus({preventScroll: true}));
+</script>
 <div class="modal fade" id="itemSettingsModal" tabindex="-1" role="dialog" aria-labelledby="itemSettingsTitle" aria-hidden="true">
 	<div class="modal-dialog" role="document">
 		<form class="modal-content" method="POST" action="">
