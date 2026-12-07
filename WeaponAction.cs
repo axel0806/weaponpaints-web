@@ -555,9 +555,7 @@ namespace WeaponPaints
 
 		private static void GivePlayerAgent(CCSPlayerController player)
 		{
-			if (!GPlayersAgent.TryGetValue(player.Slot, out var value)) return;
-
-			var model = player.TeamNum == 3 ? value.CT : value.T;
+			if (!GPlayersAgent.ContainsKey(player.Slot)) return;
 
 			if (player.PlayerPawn.Value == null)
 				return;
@@ -567,6 +565,9 @@ namespace WeaponPaints
 				Server.NextFrame(() =>
 				{
 					if (!player.IsValid) return;
+					var team = player.TeamNum;
+					if (team is not (2 or 3) || !GPlayersAgent.TryGetValue(player.Slot, out var selected)) return;
+					var model = team == 3 ? selected.CT : selected.T;
 
 					var pawn = player.PlayerPawn.Value;
 					if (pawn == null || !pawn.IsValid) return;
@@ -575,6 +576,7 @@ namespace WeaponPaints
 
 					if (string.IsNullOrEmpty(model) || model == "null")
 					{
+						RestoreAgentVoice(player.Slot, team, pawn);
 						// "Agent | Default". The pawn keeps the plugin agent across respawns, so put
 						// back the model it wore before the plugin first changed it.
 						if (IsPluginAppliedAgent(player.Slot, currentModel) &&
@@ -594,7 +596,13 @@ namespace WeaponPaints
 						OriginalPawnModel[player.Slot] = currentModel;
 
 					var appliedModel = $"agents/models/{model}.vmdl";
+					var hasVoice = AgentVoices.TryGetValue(model, out var voice);
+					var originalVoice = hasVoice ? AgentVoice.Read(pawn) : default;
 					pawn.SetModel(appliedModel);
+					if (hasVoice)
+						ApplyAgentVoice(player.Slot, team, pawn, originalVoice, voice);
+					else
+						RestoreAgentVoice(player.Slot, team, pawn);
 					PluginAppliedAgent[player.Slot] = appliedModel;
 				});
 			}

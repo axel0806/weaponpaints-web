@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <None Update="lang\**\*.*" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="AgentVoices.json" LogicalName="WeaponPaints.AgentVoices.json" />
   </ItemGroup>
 
   <ItemGroup>

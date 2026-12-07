@@ -94,6 +94,7 @@ namespace WeaponPaints
 				GPlayersAgent.TryRemove(player.Slot, out _);
 				OriginalPawnModel.TryRemove(player.Slot, out _);
 				PluginAppliedAgent.TryRemove(player.Slot, out _);
+				AppliedAgentVoices.Remove(player.Slot);
 			}
 			if (Config.Additional.MusicEnabled)
 			{
