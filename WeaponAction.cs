@@ -255,6 +255,8 @@ namespace WeaponPaints
 			return false;
 		}
 
+		private const ushort TaserDefindex = 31;
+
 		private void RefreshWeapons(CCSPlayerController? player)
 		{
 			if (!_gBCommandsAllowed) return;
@@ -293,7 +295,11 @@ namespace WeaponPaints
 
 					if (weaponData == null) continue;
 
-					if (weaponData.GearSlot is gear_slot_t.GEAR_SLOT_RIFLE or gear_slot_t.GEAR_SLOT_PISTOL)
+					// The Zeus sits in the knife gear slot, but it has to be given back like a gun.
+					// Handled as a knife it was only killed, so picking a Zeus skin removed the Zeus.
+					var isTaser = weapon.Value.AttributeManager.Item.ItemDefinitionIndex == TaserDefindex;
+
+					if (isTaser || weaponData.GearSlot is gear_slot_t.GEAR_SLOT_RIFLE or gear_slot_t.GEAR_SLOT_PISTOL)
 					{
 						if (!WeaponDefindex.TryGetValue(weapon.Value.AttributeManager.Item.ItemDefinitionIndex, out var weaponByDefindex))
 							continue;
@@ -314,7 +320,7 @@ namespace WeaponPaints
 						weapon.Value?.AddEntityIOEvent("Kill", weapon.Value, null, "", 0.1f);
 					}
 
-					if (weaponData.GearSlot == gear_slot_t.GEAR_SLOT_KNIFE)
+					if (!isTaser && weaponData.GearSlot == gear_slot_t.GEAR_SLOT_KNIFE)
 					{
 						weapon.Value?.AddEntityIOEvent("Kill", weapon.Value, null, "", 0.1f);
 						hasKnife = true;
@@ -391,6 +397,36 @@ namespace WeaponPaints
 
 			CEconItemView item = pawn.EconGloves;
 
+			var hasPluginGlove = GPlayersGlove.TryGetValue(player.Slot, out var selectedGloves) &&
+			                     selectedGloves.TryGetValue(player.Team, out var selectedGloveId) &&
+			                     selectedGloveId != 0;
+
+			if (!hasPluginGlove)
+			{
+				// "Gloves | Default" (or no glove chosen). Leave inventory gloves alone, but drop a glove
+				// the plugin applied earlier: the pawn keeps it across respawns.
+				if (IsPluginGlove(item.ItemDefinitionIndex, item.AccountID))
+				{
+					item.NetworkedDynamicAttributes.Attributes.RemoveAll();
+					item.AttributeList.Attributes.RemoveAll();
+					item.ItemDefinitionIndex = 0;
+					item.ItemID = 0;
+					item.ItemIDLow = 0;
+					item.ItemIDHigh = 0;
+					item.Initialized = false;
+
+					unchecked
+					{
+						pawn.EconGlovesChanged++;
+					}
+					Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_nEconGlovesChanged");
+				}
+
+				if (item.ItemDefinitionIndex == 0)
+					ShowAgentDefaultHands(pawn);
+				return;
+			}
+
 			item.NetworkedDynamicAttributes.Attributes.RemoveAll();
 			item.AttributeList.Attributes.RemoveAll();
 
@@ -427,17 +463,51 @@ namespace WeaponPaints
 					CAttributeListSetOrAddAttributeValueByName.Invoke(item.AttributeList.Handle, "set item texture wear", weaponInfo.Wear);
 
 					item.Initialized = true;
-				
+
 					//force gloves model refresh to prevent model overlap
 					player.ExecuteClientCommand("lastinv");
-					SetBodygroup(pawn, "first_or_third_person", 0);
+
+					// Agent models carry the "first_or_third_person" bodygroup with the choices
+					// 0 thirdperson_default, 1 thirdperson_hide_default_gloves, 2 firstperson_default,
+					// 3 firstperson_hide_default_gloves. The built-in hands have to be hidden (choice 1)
+					// or the econ glove never shows (issue #551). The game does the same when it equips
+					// an inventory glove. Going through 0 first forces the change to be sent.
+					SetBodygroup(pawn, GloveBodygroup, 0);
 					AddTimer(0.2f, () =>
 					{
-						if (pawn.IsValid) SetBodygroup(pawn, "first_or_third_person", 1);
+						if (pawn.IsValid) SetBodygroup(pawn, GloveBodygroup, 1);
 					}, TimerFlags.STOP_ON_MAPCHANGE);
 				}
 				catch (Exception) { }
 			}, TimerFlags.STOP_ON_MAPCHANGE);
+		}
+
+		// Inventory gloves carry the owner's AccountID; gloves the plugin writes never set it.
+		// A glove item with a def index but no account is therefore one the plugin applied.
+		private static bool IsPluginGlove(ushort itemDefinitionIndex, uint accountId) =>
+			itemDefinitionIndex != 0 && accountId == 0;
+
+		// Bodygroup on agent models that switches the built-in hands on and off. Choices:
+		// 0 thirdperson_default, 1 thirdperson_hide_default_gloves, 2 firstperson_default,
+		// 3 firstperson_hide_default_gloves. CT models list "defusekit" before it, so the mesh group
+		// mask bits differ per model; always go through the "SetBodygroup" input, never the raw mask.
+		private const string GloveBodygroup = "first_or_third_person";
+
+		// The built-in hands stay hidden after a plugin glove is removed or the pawn respawns without
+		// one (empty sleeves), so show them again.
+		private void ShowAgentDefaultHands(CCSPlayerPawn pawn)
+		{
+			ApplyDefaultHands(pawn);
+			// A model refresh right after the glove change can re-publish the old state; apply once more.
+			AddTimer(0.3f, () => ApplyDefaultHands(pawn), TimerFlags.STOP_ON_MAPCHANGE);
+		}
+
+		private static void ApplyDefaultHands(CCSPlayerPawn pawn)
+		{
+			if (!pawn.IsValid || pawn.EconGloves.ItemDefinitionIndex != 0)
+				return;
+
+			SetBodygroup(pawn, GloveBodygroup, 0);
 		}
 
 		private static int GetRandomPaint(int defindex)
@@ -488,7 +558,6 @@ namespace WeaponPaints
 			if (!GPlayersAgent.TryGetValue(player.Slot, out var value)) return;
 
 			var model = player.TeamNum == 3 ? value.CT : value.T;
-			if (string.IsNullOrEmpty(model)) return;
 
 			if (player.PlayerPawn.Value == null)
 				return;
@@ -502,7 +571,31 @@ namespace WeaponPaints
 					var pawn = player.PlayerPawn.Value;
 					if (pawn == null || !pawn.IsValid) return;
 
-					pawn.SetModel($"agents/models/{model}.vmdl");
+					var currentModel = pawn.CBodyComponent?.SceneNode?.GetSkeletonInstance()?.ModelState.ModelName.ToString();
+
+					if (string.IsNullOrEmpty(model) || model == "null")
+					{
+						// "Agent | Default". The pawn keeps the plugin agent across respawns, so put
+						// back the model it wore before the plugin first changed it.
+						if (IsPluginAppliedAgent(player.Slot, currentModel) &&
+						    OriginalPawnModel.TryGetValue(player.Slot, out var defaultModel))
+						{
+							pawn.SetModel(defaultModel);
+							PluginAppliedAgent.TryRemove(player.Slot, out _);
+						}
+						return;
+					}
+
+					// Remember the model the game gave the pawn (inventory agent or map default) before
+					// the first override. CS2 serves every agent, the stock defaults included, from
+					// "agents/models/...", so only the exact model the plugin set is skipped.
+					if (!string.IsNullOrEmpty(currentModel) && currentModel.EndsWith(".vmdl") &&
+					    !IsPluginAppliedAgent(player.Slot, currentModel))
+						OriginalPawnModel[player.Slot] = currentModel;
+
+					var appliedModel = $"agents/models/{model}.vmdl";
+					pawn.SetModel(appliedModel);
+					PluginAppliedAgent[player.Slot] = appliedModel;
 				});
 			}
 			catch (Exception)

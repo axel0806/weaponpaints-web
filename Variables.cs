@@ -78,6 +78,16 @@ public partial class WeaponPaints
 	internal static readonly ConcurrentDictionary<int, ConcurrentDictionary<CsTeam, ushort>> GPlayersMusic = new();
 	internal static readonly ConcurrentDictionary<int, ConcurrentDictionary<CsTeam, ushort>> GPlayersPin = new();
 	internal static readonly ConcurrentDictionary<int, (string? CT, string? T)> GPlayersAgent = new();
+
+	// Model the pawn wore before the plugin first set an agent on it (inventory agent or map default),
+	// and the exact model the plugin set. The pawn keeps its model across respawns, so "Agent | Default"
+	// has to put the original back itself.
+	internal static readonly ConcurrentDictionary<int, string> OriginalPawnModel = new();
+	internal static readonly ConcurrentDictionary<int, string> PluginAppliedAgent = new();
+
+	internal static bool IsPluginAppliedAgent(int slot, string? modelPath) =>
+		modelPath != null && PluginAppliedAgent.TryGetValue(slot, out var applied) &&
+		string.Equals(applied, modelPath, StringComparison.OrdinalIgnoreCase);
 	internal static readonly ConcurrentDictionary<int, ConcurrentDictionary<CsTeam, ConcurrentDictionary<int, WeaponInfo>>> GPlayerWeaponsInfo = new();
 	internal static List<JObject> SkinsList = [];
 	internal static List<JObject> PinsList = [];
@@ -92,7 +102,7 @@ public partial class WeaponPaints
 	internal static Database? Database;
 
 	private static readonly MemoryFunctionVoid<nint, string, float> CAttributeListSetOrAddAttributeValueByName = new(GameData.GetSignature("CAttributeList_SetOrAddAttributeValueByName"));
-	
+
 	//we dont need anymore because we use AcceptInput
 	//private static readonly MemoryFunctionWithReturn<nint, string, int, int> SetBodygroupFunc = new(
 	//	GameData.GetSignature("CBaseModelEntity_SetBodygroup"));
